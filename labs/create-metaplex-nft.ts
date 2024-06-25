@@ -5,7 +5,6 @@ import {
   Connection,
   clusterApiUrl,
   PublicKey,
-  Signer,
   LAMPORTS_PER_SOL,
 } from "@solana/web3.js";
 import {
@@ -17,154 +16,8 @@ import {
   keypairIdentity,
   irysStorage,
   toMetaplexFile,
-  Nft,
 } from "@metaplex-foundation/js";
 import { readFileSync } from "fs";
-
-interface NftData {
-  name: string;
-  symbol: string;
-  description: string;
-  sellerFeeBasisPoints: number;
-  imageFile: string;
-}
-
-interface CollectionNftData {
-  name: string;
-  symbol: string;
-  description: string;
-  sellerFeeBasisPoints: number;
-  imageFile: string;
-  isCollection: boolean;
-  collectionAuthority: Signer;
-}
-
-// example data for a new NFT
-const nftData = {
-  name: "Name",
-  symbol: "SYMBOL",
-  description: "Description",
-  sellerFeeBasisPoints: 0,
-  imageFile: "solana.png",
-};
-
-// example data for updating an existing NFT
-const updateNftData = {
-  name: "Update",
-  symbol: "UPDATE",
-  description: "Update Description",
-  sellerFeeBasisPoints: 100,
-  imageFile: "success.png",
-};
-
-// Upload the image and metadata
-async function uploadMetadata(
-  metaplex: Metaplex,
-  nftData: NftData
-): Promise<string> {
-  // file to buffer
-  const buffer = readFileSync(nftData.imageFile);
-
-  // buffer to metaplex file
-  const file = toMetaplexFile(buffer, nftData.imageFile);
-
-  // upload image and get image uri
-  const imageUri = await metaplex.storage().upload(file);
-  console.log("image uri:", imageUri);
-
-  // upload metadata and get metadata uri (off chain metadata)
-  const { uri } = await metaplex.nfts().uploadMetadata({
-    name: nftData.name,
-    symbol: nftData.symbol,
-    description: nftData.description,
-    image: imageUri,
-  });
-
-  console.log("metadata uri:", uri);
-  return uri;
-}
-
-async function createNft(
-  metaplex: Metaplex,
-  uri: string,
-  nftData: NftData,
-  collectionMint: PublicKey
-): Promise<Nft> {
-  const { nft } = await metaplex.nfts().create(
-    {
-      uri: uri, // metadata URI
-      name: nftData.name,
-      sellerFeeBasisPoints: nftData.sellerFeeBasisPoints,
-      symbol: nftData.symbol,
-      collection: collectionMint,
-    },
-    { commitment: "finalized" }
-  );
-
-  console.log(
-    `Token Mint: https://explorer.solana.com/address/${nft.address.toString()}?cluster=devnet`
-  );
-
-  await metaplex.nfts().verifyCollection({
-    // Verify our collection as a Certified Collection
-    // See https://developers.metaplex.com/token-metadata/collections
-    mintAddress: nft.mint.address,
-    collectionMintAddress: collectionMint,
-    isSizedCollection: true,
-  });
-
-  return nft;
-}
-
-async function createCollectionNft(
-  metaplex: Metaplex,
-  uri: string,
-  data: CollectionNftData
-): Promise<Nft> {
-  const { nft } = await metaplex.nfts().create(
-    {
-      uri: uri,
-      name: data.name,
-      sellerFeeBasisPoints: data.sellerFeeBasisPoints,
-      symbol: data.symbol,
-      isCollection: true,
-    },
-    { commitment: "finalized" }
-  );
-
-  console.log(
-    `Collection Mint: https://explorer.solana.com/address/${nft.address.toString()}?cluster=devnet`
-  );
-
-  return nft;
-}
-
-// helper function update NFT
-async function updateNftUri(
-  metaplex: Metaplex,
-  uri: string,
-  mintAddress: PublicKey
-) {
-  // fetch NFT data using mint address
-  const nft = await metaplex.nfts().findByMint({ mintAddress });
-
-  // update the NFT metadata
-  const { response } = await metaplex.nfts().update(
-    {
-      nftOrSft: nft,
-      uri: uri,
-    },
-    { commitment: "finalized" }
-  );
-
-  console.log(
-    `Token Mint: https://explorer.solana.com/address/${nft.address.toString()}?cluster=devnet`
-  );
-
-  console.log(
-    `Transaction: https://explorer.solana.com/tx/${response.signature}?cluster=devnet`
-  );
-}
 
 // create a new connection to the cluster's API
 const connection = new Connection(clusterApiUrl("devnet"));
@@ -179,7 +32,7 @@ await airdropIfRequired(
   0.1 * LAMPORTS_PER_SOL
 );
 
-console.log("Loaded user key:", user.publicKey.toBase58());
+console.log("Loaded user:", user.publicKey.toBase58());
 
 // metaplex set up
 const metaplex = Metaplex.make(connection)
@@ -192,36 +45,61 @@ const metaplex = Metaplex.make(connection)
     })
   );
 
-const collectionNftData = {
-  name: "TestCollectionNFT",
-  symbol: "TEST",
-  description: "Test Description Collection",
-  sellerFeeBasisPoints: 100,
-  imageFile: "success.png",
-  isCollection: true,
-  collectionAuthority: user,
+// Substitute in your collection NFT address from create-metaplex-nft-collection.ts
+const collectionNftAddress = new PublicKey("YOUR_COLLECTION_NFT_ADDRESS_HERE");
+
+// example data for a new NFT
+const nftData = {
+  name: "Name",
+  symbol: "SYMBOL",
+  description: "Description",
+  sellerFeeBasisPoints: 0,
+  imageFile: "solana.png",
 };
 
-// upload data for the collection NFT and get the URI for the metadata
-const collectionUri = await uploadMetadata(metaplex, collectionNftData);
+// Load the file into Metaplex
+const buffer = readFileSync(nftData.imageFile);
+const file = toMetaplexFile(buffer, nftData.imageFile);
 
-// create a collection NFT using the helper function and the URI from the metadata
-const collectionNft = await createCollectionNft(
-  metaplex,
-  collectionUri,
-  collectionNftData
+// upload image and get image uri
+const imageUri = await metaplex.storage().upload(file);
+console.log("image uri:", imageUri);
+
+// upload metadata and get metadata uri (off chain metadata)
+const uploadMetadataOutput = await metaplex.nfts().uploadMetadata({
+  name: nftData.name,
+  symbol: nftData.symbol,
+  description: nftData.description,
+  image: imageUri,
+});
+
+const metadataUri = uploadMetadataOutput.uri;
+
+// create an NFT using the URI from the metadata
+const createNftOutput = await metaplex.nfts().create(
+  {
+    uri: metadataUri, // metadata URI
+    name: nftData.name,
+    sellerFeeBasisPoints: nftData.sellerFeeBasisPoints,
+    symbol: nftData.symbol,
+    collection: collectionNftAddress,
+  },
+  { commitment: "finalized" }
+);
+const nft = createNftOutput.nft;
+
+console.log(
+  `Token Mint: https://explorer.solana.com/address/${nft.address.toString()}?cluster=devnet`
 );
 
-// upload the NFT data and get the URI for the metadata
-const uri = await uploadMetadata(metaplex, nftData);
+await metaplex.nfts().verifyCollection({
+  // Verify our collection as a Certified Collection
+  // See https://developers.metaplex.com/token-metadata/collections
+  mintAddress: nft.mint.address,
+  collectionMintAddress: collectionNftAddress,
+  isSizedCollection: true,
+});
 
-// create an NFT using the helper function and the URI from the metadata
-const nft = await createNft(metaplex, uri, nftData, collectionNft.mint.address);
-
-// upload updated NFT data and get the new URI for the metadata
-const updatedUri = await uploadMetadata(metaplex, updateNftData);
-
-// update the NFT using the helper function and the new URI from the metadata
-await updateNftUri(metaplex, updatedUri, nft.address);
+console.log(`Created NFT address is`, nft.address.toString());
 
 console.log("✅ Finished successfully!");
