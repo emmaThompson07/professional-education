@@ -4,7 +4,11 @@ import {
   getKeypairFromEnvironment,
 } from "@solana-developers/helpers";
 import { Connection, PublicKey, clusterApiUrl } from "@solana/web3.js";
-import { getOrCreateAssociatedTokenAccount, transfer } from "@solana/spl-token";
+import {
+  getOrCreateAssociatedTokenAccount,
+  TOKEN_2022_PROGRAM_ID,
+  transfer,
+} from "@solana/spl-token";
 const connection = new Connection(clusterApiUrl("devnet"));
 
 const sender = getKeypairFromEnvironment("SECRET_KEY");
@@ -25,18 +29,27 @@ const MINOR_UNITS_PER_MAJOR_UNITS = Math.pow(10, 2);
 console.log(`💸 Attempting to send 1 token to ${recipient.toBase58()}...`);
 
 // Get or create the source and destination token accounts to store this token
+
 const sourceTokenAccount = await getOrCreateAssociatedTokenAccount(
   connection,
   sender,
   tokenMintAccount,
-  sender.publicKey
+  sender.publicKey,
+  false,
+  "confirmed",
+  {},
+  TOKEN_2022_PROGRAM_ID
 );
 
 const destinationTokenAccount = await getOrCreateAssociatedTokenAccount(
   connection,
   sender,
   tokenMintAccount,
-  recipient
+  recipient,
+  false,
+  "confirmed",
+  {},
+  TOKEN_2022_PROGRAM_ID
 );
 
 // Transfer the tokens
@@ -46,7 +59,10 @@ const signature = await transfer(
   sourceTokenAccount.address,
   destinationTokenAccount.address,
   sender,
-  1 * MINOR_UNITS_PER_MAJOR_UNITS
+  1 * MINOR_UNITS_PER_MAJOR_UNITS,
+  [],
+  {},
+  TOKEN_2022_PROGRAM_ID
 );
 
 const explorerLink = getExplorerLink("transaction", signature, "devnet");
